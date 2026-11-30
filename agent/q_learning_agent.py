@@ -25,7 +25,7 @@ class QLearningAgent(BaseAgent):
         self.epsilon_min = epsilon_min
 
         # 상태별 구간 수
-        self.bins = [6, 6, 12, 12]
+        self.bins = [6, 6, 24, 24]
 
         # 상태 범위
         self.state_bounds = [

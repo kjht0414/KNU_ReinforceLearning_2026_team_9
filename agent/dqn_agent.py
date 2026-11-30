@@ -57,7 +57,7 @@ class DQNAgent(BaseAgent):
     def __init__(
         self,
         action_space,
-        state_dim=4,
+        state_dim=5,
         learning_rate=1e-3,
         discount_factor=0.99,
         epsilon=1.0,

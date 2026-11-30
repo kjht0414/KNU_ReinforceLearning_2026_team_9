@@ -1,5 +1,7 @@
 import gymnasium as gym
+from gymnasium import spaces
 from gymnasium.error import DependencyNotInstalled
+from gymnasium.envs.classic_control import utils
 import numpy as np
 import math
 
@@ -21,33 +23,89 @@ except ImportError as e:
 class CartPoleEnv(BaseCartPoleEnv):
     def __init__(self, 
         render_mode=None, 
-        reset_hook:Callable[['CartPoleEnv'], None]|None = None
+        survive_reward:float = 1.0,
+        food_reward:float = 10.0,
+        reset_hook:Callable[['CartPoleEnv'], None]|None = None,
+        text_render:Callable[['CartPoleEnv'], 'pygame.Surface']|None = None,
         ):
         super().__init__(render_mode=render_mode)
 
+        self.theta_threshold_radians = 72 * 2 * math.pi / 360
+        high = np.array(
+            [
+                self.x_threshold * 2,
+                np.inf,
+                self.theta_threshold_radians * 2,
+                np.inf,
+                self.x_threshold * 2,
+            ],
+            dtype=np.float32,
+        )
+        self.observation_space = spaces.Box(-high, high, dtype=np.float32)
+
         self.font = pygame.font.Font(None, 24)
-        self.text = ""
+        self.text_render = text_render
+
+        self.survive_reward = survive_reward
+        self.food_reward = food_reward
+        self.food_pos = 0
+        self.food_size = 0.05
+        self.food_edge = 0.2
+
+        self.feed_cnt = 0
+        self.reward_cnt = 0
+
+        self.world_width = self.x_threshold * 2
+        self.scale = self.screen_width / self.world_width
+        self.cartwidth = 50.0
 
         self.gravity = 9.8
         self.wind_force = 0.0
 
         self.reset_hook = reset_hook
 
-    def reset(self, *, seed=None, options=None):
-        state, info = super().reset(
-            seed=seed,
-            options=options
-        )
+    def reset_food(self) -> int:
+        # 먹이와의 변위
+        self.food_pos = None
+        while self.food_pos is None or abs(dist) <= self.food_size + self.cartwidth / self.scale:
+            self.food_pos = np.random.uniform(-self.x_threshold + self.food_edge, self.x_threshold - self.food_edge)
+            dist = self.food_pos - self.state[0]
+        return dist
+
+    def reset(
+        self,
+        *,
+        seed: int | None = None,
+        options: dict | None = None,
+    ):
+        super().reset(seed=seed)
+        # Note that if you use custom reset bounds, it may lead to out-of-bound
+        # state/observations.
+        low, high = utils.maybe_parse_reset_bounds(
+            options,
+            -0.05,
+            0.05,  # default low
+        )  # default high
+        self.state = self.np_random.uniform(low=low, high=high, size=(5,))
+
+        self.state[4] = self.reset_food()
+        self.feed_cnt = 0
+        self.reward_cnt = 0
+
+        self.steps_beyond_terminated = None
+
+        if self.render_mode == "human":
+            self.render()
 
         if self.reset_hook is not None:
             self.reset_hook(self)
-
-        return state, info
+        
+        return np.array(self.state, dtype=np.float32), {}
 
     def step(self, action):
         assert self.action_space.contains(action)
 
-        x, x_dot, theta, theta_dot = self.state
+        x, x_dot, theta, theta_dot, food_dist = self.state
 
         # 행동에 바람의 외력을 가산
         force = (
@@ -97,8 +155,17 @@ class CartPoleEnv(BaseCartPoleEnv):
             theta_dot += self.tau * thetaacc
             theta += self.tau * theta_dot
         # =================================
+        # 먹이와의 충돌
+        collision = False
+        food_dist = self.food_pos - x
+        if abs(food_dist) <= self.food_size + self.cartwidth / 2 / self.scale:
+            # 충돌
+            collision = True
+            self.feed_cnt += 1
+            food_dist = self.reset_food()
+        # =================================
         # 상태 전이
-        self.state = (x, x_dot, theta, theta_dot)
+        self.state = (x, x_dot, theta, theta_dot, food_dist)
 
         # 종료 조건 검사
         terminated = (
@@ -110,13 +177,17 @@ class CartPoleEnv(BaseCartPoleEnv):
 
         # =================================
         # 보상 계산
-        reward = 1.0
+        reward = self.survive_reward
+        if collision:
+            reward += self.food_reward
         # 종료 이후의 step을 막기위한 로직
         if terminated and self.steps_beyond_terminated is None:
             self.steps_beyond_terminated = 0
         elif terminated:
             self.steps_beyond_terminated += 1
             reward = 0.0
+        
+        self.reward_cnt += reward
         # =================================
         # 렌더링
         if self.render_mode == "human":
@@ -151,11 +222,11 @@ class CartPoleEnv(BaseCartPoleEnv):
         if self.clock is None:
             self.clock = pygame.time.Clock()
 
-        world_width = self.x_threshold * 2
-        scale = self.screen_width / world_width
+        world_width = self.world_width
+        scale = self.scale
         polewidth = 10.0
         polelen = scale * (2 * self.length)
-        cartwidth = 50.0
+        cartwidth = self.cartwidth
         cartheight = 30.0
 
         if self.state is None:
@@ -212,11 +283,17 @@ class CartPoleEnv(BaseCartPoleEnv):
         # 수평선 랜더링
         gfxdraw.hline(self.surf, 0, self.screen_width, carty, (0, 0, 0))
         # ===========================
+        # 먹이 랜더링
+        food_x = self.food_pos * scale + self.screen_width / 2.0
+        gfxdraw.aacircle(self.surf, int(food_x), int(carty), int(self.food_size * scale), (255, 0, 0))
+        gfxdraw.filled_circle(self.surf, int(food_x), int(carty), int(self.food_size * scale), (255, 0, 0))
+        # ===========================
         self.surf = pygame.transform.flip(self.surf, False, True)
         self.screen.blit(self.surf, (0, 0))
         # ===========================
-        if self.text:
-            text_surf = self.font.render(self.text, True, (0, 0, 0))
+        # 텍스트 렌더링
+        if self.text_render is not None:
+            text_surf = self.text_render(self)
             self.screen.blit(text_surf, (10, 10))
         # ===========================
         if self.render_mode == "human":
