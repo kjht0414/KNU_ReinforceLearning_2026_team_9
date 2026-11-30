@@ -114,7 +114,7 @@ def save_plot(cfg: ExperimentConfig, rewards: list[float]) -> None:
     fig, ax = plt.subplots(figsize=(10, 5))
 
     # 에피소드별 보상 (반투명)
-    ax.plot(rewards, alpha=0.3, color="steelblue", label="에피소드 보상")
+    ax.plot(rewards, alpha=0.3, color="steelblue", label="Episode Reward")
 
     # 이동 평균
     window = 50
@@ -124,7 +124,7 @@ def save_plot(cfg: ExperimentConfig, rewards: list[float]) -> None:
             start = max(0, i - window + 1)
             chunk = rewards[start : i + 1]
             moving_avg.append(sum(chunk) / len(chunk))
-        ax.plot(moving_avg, color="darkorange", label=f"{window}-에피소드 이동 평균")
+        ax.plot(moving_avg, color="darkorange", label=f"{window}-Episode Moving Avg")
 
     ax.set_xlabel("Episode")
     ax.set_ylabel("Reward")

@@ -144,7 +144,8 @@ class CartPoleEnv(BaseCartPoleEnv):
                 axle_y = self.screen_height - (100 + 30.0 / 4.0)
                 pole_len = self.scale * (2 * self.length) + 4
                 rad1 = math.pi / 2 - theta
-                rad2 = rad1 - max(push * 0.5, 0.25)
+                delta = math.copysign(max(abs(push) * 0.5, 0.25), push)
+                rad2 = rad1 - delta
                 self.effector.append(PushEffect(
                     axle_x,
                     axle_y,

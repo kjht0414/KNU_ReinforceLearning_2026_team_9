@@ -10,20 +10,30 @@
 
 ```
 KNU_ReinforceLearning_2026_team_9/
-├── cart_pole_env.py          # 커스텀 CartPole 환경 (먹이, 외풍, 훅/텍스트 렌더링)
-├── main.py                   # DQN 학습 및 영상 기록 실행 엔트리포인트
+├── cart_pole_env.py              # 커스텀 CartPole 환경 (먹이, 외풍, 막대 타격, 이펙트)
+├── effector.py                   # 시각 이펙트 시스템 (Effector, PushEffect)
+├── experiment.py                 # YAML 설정 기반 실험 실행 및 결과 기록 엔트리포인트
+├── experiment_config.example.yml # 실험 설정 YAML 예시
+├── main.py                       # DQN 학습 및 영상 기록 기본 실행 엔트리포인트
 ├── requirements.txt
 ├── agent/
-│   ├── base_agent.py         # 에이전트 추상 기반 클래스
-│   └── dqn_agent.py          # DQN 에이전트
-├── runner/
-│   ├── base_runner.py        # 실험 실행 추상 기반 클래스
-│   ├── step_limit_runner.py  # 스텝 수 제한 실행기 (구현체)
-│   ├── learning_runner.py    # 학습용 실행기
-│   └── record_runner.py      # 학습 과정 영상 기록 실행기
-└── videos/                   # 저장된 에피소드 영상
+│   ├── base_agent.py             # 에이전트 추상 기반 클래스
+│   └── dqn_agent.py              # DQN 에이전트
+├── config/
+│   ├── __init__.py
+│   └── experiment_config.py      # YAML 실험 설정 dataclass 로더
+├── exp_configs/
+│   └── experiment_test.yml       # 테스트 실험 설정 파일
+├── pole_pusher/
+│   ├── base_pole_pusher.py       # 막대 외란(타격) 추상 기반 클래스
+│   ├── random_pole_pusher.py     # 매 스텝 확률적 막대 타격기
+│   └── random_event_pole_pusher.py # 에피소드 내 지정 횟수 무작위 시점 타격기
+└── runner/
+    ├── base_runner.py            # 실험 실행 추상 기반 클래스
+    ├── step_limit_runner.py      # 스텝 수 제한 실행기 (구현체)
+    ├── learning_runner.py        # 학습용 실행기
+    └── record_runner.py          # 학습 과정 영상 기록 실행기
 ```
-
 ---
 
 ## 환경 — `CartPoleEnv`
@@ -61,6 +71,9 @@ Gymnasium의 기본 `CartPoleEnv`를 상속하여 확장한 커스텀 환경입�
 - `survive_reward` (기본 `1.0`) : 매 스텝 생존 시 지급되는 보상
 - `food_reward` (기본 `10.0`, `main.py`에서는 `5.0`) : 카트가 먹이(빨간 원)와 충돌 시 추가로 지급되는 보상. 충돌 시 `feed_cnt`가 증가하고 먹이가 새 위치에 재배치됩니다.
 - `wind_force` (기본 `0.0`) : 외풍(수평 외력)을 주입할 수 있습니다.
+- `pusher` (`BasePolePusher | None`) : 에피소드 진행 중 막대 각속도(`theta_dot`)에 순간 충격을 가하는 외란 객체입니다. 타격 시 `Effector`가 막대 축 위치에서 호(arc)와 화살표(`PushEffect`)를 화면에 시각화합니다.
+  - `RandomPolePusher(eps, power)` : 매 스텝 `eps` 확률로 무작위 방향(`±`) 타격
+  - `RandomEventPolePusher(acount, max_steps, offset, power)` : 에피소드 내 `offset ~ max_steps` 구간에서 무작위로 `acount`회 시점을 골라 타격
 - `reset_hook` : 에피소드 리셋 시점에 호출되는 콜백. `ε-decay` 등 에이전트 로직 연결에 활용합니다.
 - `text_render` : 화면 좌상단에 오버레이할 `pygame.Surface`를 반환하는 콜백 (`episode`, `reward_cnt`, `feed_cnt` 표시 등).
 
@@ -127,7 +140,6 @@ Gymnasium의 `TimeLimit` 래퍼를 적용하여 에피소드당 최대 스텝 �
 - **`max_episode_steps`** (기본 `500`): 에피소드 최대 스텝 수
 - **`step_hook`**: 매 스텝 종료 후 호출되는 콜백 (프레임 캡처 등에 활용)
 - `learnable=False` 로 설정하면 `agent.learn()` 을 호출하지 않아 평가 전용으로 사용 가능
-- `render_mode == "human"` 인 경우 스텝마다 `0.02s` 대기
 
 ---
 
@@ -166,16 +178,37 @@ Episode:  100 | Average Reward: 112.08 |
 
 ---
 
+## 실험 실행 (`experiment.py`)
+
+YAML 설정 파일을 커맨드라인 인자로 받아 환경·에이전트·실행기를 구성하고 학습 결과(영상, 최고 모델 가중치, 보상 그래프)를 기록합니다.
+
+```bash
+python experiment.py experiment_config.example.yml
+```
+
+- **`config/experiment_config.py`**: `EnvConfig`(`PusherConfig` 포함), `AgentConfig`, `RunnerConfig`, `ModelConfig`, `PlotConfig`를 `ExperimentConfig.from_yaml()`로 파싱합니다.
+- **모델 저장/로드**: 최고 보상 갱신 시 `model.save_path`에 가중치를 저장하고(`null`이면 미저장), `model.load_path`가 존재하면 불러와 이어서 학습합니다.
+- **플롯 기록**: 학습 종료 후 `plot.save_path`에 에피소드별 보상과 50-에피소드 이동 평균 그래프를 저장하며, `plot.show: true`로 화면 출력 여부를 제어합니다.
+
+---
+
 ## 🔗 클래스 계층 구조
 
 ```
 BaseAgent (ABC)
-└── DQNAgent             ← QNetwork + ReplayBuffer + Target Network
+└── DQNAgent                    ← QNetwork + ReplayBuffer + Target Network
 
 BaseRunner (ABC)
-└── StepLimitRunner      ← TimeLimit 래퍼 적용
-    └── LearningRunner   ← 보상 기록 & 콘솔 출력
-        └── RecordRunner ← 에피소드 영상 저장 (imageio, 30 fps)
+└── StepLimitRunner             ← TimeLimit 래퍼 적용
+    └── LearningRunner          ← 보상 기록 & 콘솔 출력
+        └── RecordRunner        ← 에피소드 영상 저장 (imageio, 30 fps)
+
+BasePolePusher (ABC)
+├── RandomPolePusher            ← 스텝별 확률적 막대 타격
+└── RandomEventPolePusher       ← 에피소드 내 지정 횟수 시점 타격
+
+Effect
+└── PushEffect                  ← 막대 타격 방향 호 + 화살표 시각화
 ```
 
 ---
@@ -188,6 +221,8 @@ BaseRunner (ABC)
 | `numpy` | 상태/배치 배열 연산 |
 | `torch` | DQN 신경망 학습 |
 | `imageio` / `imageio-ffmpeg` | 에피소드 영상 저장 |
+| `pyyaml` | 실험 설정 YAML 파싱 |
+| `matplotlib` | 학습 보상 그래프 저장 및 출력 |
 
 ---
 
