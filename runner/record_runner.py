@@ -25,20 +25,14 @@ class RecordRunner(LearningRunner):
         self.record_interval = record_interval
 
         self.best_reward = -float("inf")
-        self.frames = []
 
         os.makedirs(video_dir, exist_ok=True)
 
-        self.step_hook = self.capture_frame
-        self.episode_end_hook = self.record_video
-
-    def capture_frame(self, runner):
-        frame = self.env.render()
-        self.frames.append(frame)
+    def episode_end(self, episode, total_reward):
+        self.record_video(episode, total_reward)
+        return super().episode_end(episode, total_reward)
 
     def record_video(self, episode, total_reward):
-        super().record_print(episode, total_reward)
-
         is_best = total_reward > self.best_reward
         is_interval = (episode + 1) % self.record_interval == 0
 
@@ -47,8 +41,6 @@ class RecordRunner(LearningRunner):
 
         if is_best or is_interval:
             self.save_video(episode, total_reward, is_best)
-
-        self.frames.clear()
 
     def save_video(self, episode, total_reward, is_best):
         if is_best:

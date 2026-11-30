@@ -21,8 +21,11 @@ class BaseRunner(ABC):
     def run(self, episode:int) -> int:
         pass
 
+    def episode_end(self, episode:int, total_reward:int) -> None:
+        if self.episode_end_hook is not None:
+            self.episode_end_hook(episode, total_reward)
+
     def run_episodes(self, episodes:int=1000) -> None:
         for episode in range(episodes):
             total_reward = self.run(episode)
-            if self.episode_end_hook is not None:
-                self.episode_end_hook(episode, total_reward)
+            self.episode_end(episode, total_reward)

@@ -15,7 +15,10 @@ class LearningRunner(StepLimitRunner):
         ):
         super().__init__(env, agent, True, max_episode_steps)
         self.reward_records=[]
-        self.episode_end_hook = self.record_print
+
+    def episode_end(self, episode, total_reward):
+        self.record_print(episode, total_reward)
+        return super().episode_end(episode, total_reward)
 
     def record_print(self, episode, total_reward):
         self.reward_records.append(total_reward)

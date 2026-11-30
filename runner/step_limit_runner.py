@@ -1,5 +1,6 @@
 from .base_runner import BaseRunner
 from gymnasium.wrappers import TimeLimit
+from gymnasium.core import RenderFrame
 import time
 
 from typing import TYPE_CHECKING, Callable
@@ -18,9 +19,12 @@ class StepLimitRunner(BaseRunner):
         super().__init__(env, agent, learnable)
         self.env = TimeLimit(self.env, max_episode_steps=max_episode_steps)
         self.step_hook = step_hook
+        self.frames = []
 
     def run(self, episode:int) -> int:
         state, info = self.env.reset()
+
+        self.frames = []
 
         total_reward = 0
         terminated = False
@@ -46,12 +50,13 @@ class StepLimitRunner(BaseRunner):
 
             total_reward += reward
             state = next_state
-
-            if self.env.render_mode == "human":
-                time.sleep(0.02)
+            
+            if self.env.render_mode == "rgb_array":
+                self.frames.append(self.env.render())
+            elif self.env.render_mode == "rgb_array_list":
+                self.frames.extend(self.env.render())
 
             if self.step_hook is not None:
                 self.step_hook(self)
-            
 
         return total_reward
