@@ -1,7 +1,7 @@
 # KNU 강화학습 팀 9 — CartPole Agent
 
 공주대학교 강화학습 수업 팀 프로젝트입니다.  
-`CartPole-v1` 환경 위에서 **Q-Learning** 과 **DQN** 에이전트를 직접 구현하고,  
+커스텀 `CartPoleEnv` 환경(먹이 수집 및 외풍 지원) 위에서 **DQN** 에이전트를 직접 구현하고,  
 실험 실행·기록을 위한 Runner 계층도 함께 설계했습니다.
 
 ---
@@ -9,14 +9,12 @@
 ## 📁 프로젝트 구조
 
 ```
-KNU_reinforce_team9/
-├── cart_pole_env.py          # 커스텀 CartPole 환경
-├── main.py                   # Q-Learning 실행 엔트리포인트
-├── main2.py                  # DQN 실행 엔트리포인트
+KNU_ReinforceLearning_2026_team_9/
+├── cart_pole_env.py          # 커스텀 CartPole 환경 (먹이, 외풍, 훅/텍스트 렌더링)
+├── main.py                   # DQN 학습 및 영상 기록 실행 엔트리포인트
 ├── requirements.txt
 ├── agent/
 │   ├── base_agent.py         # 에이전트 추상 기반 클래스
-│   ├── q_learning_agent.py   # Q-Learning 에이전트
 │   └── dqn_agent.py          # DQN 에이전트
 ├── runner/
 │   ├── base_runner.py        # 실험 실행 추상 기반 클래스
@@ -30,24 +28,41 @@ KNU_reinforce_team9/
 
 ## 환경 — `CartPoleEnv`
 
-Gymnasium의 기본 `CartPoleEnv`를 상속하여 확장한 커스텀 환경입니다.
+Gymnasium의 기본 `CartPoleEnv`를 상속하여 확장한 커스텀 환경입니다.  
+기존 4차원 상태에 **먹이와의 변위(`food_dist`)**를 추가한 5차원 상태 공간을 사용하며, 막대 허용 각도(`theta_threshold_radians`)를 **72°**로 확장했습니다.
 
-| 상태 변수  | 설명 |
+| 상태 변수 | 설명 |
 |-----------|------|
 | `x` | 카트 위치 |
 | `x_dot` | 카트 속도 |
-| `theta` | 막대 각도 |
+| `theta` | 막대 각도 (허용 범위 ±72°) |
 | `theta_dot` | 막대 각속도 |
+| `food_dist` | 먹이 위치와 카트 위치의 변위 (`food_pos - x`) |
 
 | 행동 | 설명 |
 |------|------|
-| `0` | 카트 왼쪽 힘 |
-| `1` | 카트 오른쪽 힘 |
+| `0` | 카트 왼쪽 힘 (`-force_mag`) |
+| `1` | 카트 오른쪽 힘 (`+force_mag`) |
 
-**추가 기능**
+**환경 세부 규칙**
 
-- `wind_force` : 외풍(수평 외력)을 주입할 수 있습니다.
-- `reset_hook` : 에피소드 리셋 시점에 호출되는 콜백. ε-decay 등 에이전트 로직 연결에 활용합니다.
+- **먹이 생성 위치 조건 (`reset_food`)**
+  - 생성 구간: 트랙 양 끝 가장자리에서 `food_edge` (`0.2`)만큼 안쪽인 `[-x_threshold + food_edge, x_threshold - food_edge]` 범위에서 균등 무작위 생성됩니다.
+  - 최소 이격 거리: 생성 시점 카트 위치 `x`와의 거리 `|food_pos - x|`가 `food_size + cartwidth / scale` (`0.05 + 50.0 / scale`) 이하이면 카트와 겹치거나 너무 가깝다고 판단하여, 이를 초과할 때까지 위치를 다시 뽑습니다.
+- **먹이 충돌 조건 (`step`)**
+  - 스텝 갱신 후 먹이와 카트 중심 간 거리 `|food_pos - x|`가 카트 반폭과 먹이 반지름의 합인 `food_size + (cartwidth / 2) / scale` 이하가 되면 충돌로 판정합니다.
+  - 충돌 시 `feed_cnt`가 1 증가하고 `food_reward`가 추가 지급되며, 즉시 `reset_food()`를 호출해 새 먹이를 생성하고 `food_dist`를 갱신합니다.
+- **막대 각도 허용 범위 확장 (`±72°`)**
+  - 먹이를 수집하려면 카트가 막대를 기울였다가 되받아치며 좌우로 적극적으로 움직여 위치를 바꿔야 합니다.
+  - 기본 각도 제한 그대로는 이처럼 이동을 위해 좌우로 흔드는 움직임만으로도 에피소드가 조기 종료되기 쉬우므로, `theta_threshold_radians`를 `72°` (`72 * 2 * pi / 360`)로 넓혀 이동의 여유를 확보했습니다.
+
+**보상 및 추가 기능**
+
+- `survive_reward` (기본 `1.0`) : 매 스텝 생존 시 지급되는 보상
+- `food_reward` (기본 `10.0`, `main.py`에서는 `5.0`) : 카트가 먹이(빨간 원)와 충돌 시 추가로 지급되는 보상. 충돌 시 `feed_cnt`가 증가하고 먹이가 새 위치에 재배치됩니다.
+- `wind_force` (기본 `0.0`) : 외풍(수평 외력)을 주입할 수 있습니다.
+- `reset_hook` : 에피소드 리셋 시점에 호출되는 콜백. `ε-decay` 등 에이전트 로직 연결에 활용합니다.
+- `text_render` : 화면 좌상단에 오버레이할 `pygame.Surface`를 반환하는 콜백 (`episode`, `reward_cnt`, `feed_cnt` 표시 등).
 
 ---
 
@@ -59,21 +74,6 @@ Gymnasium의 기본 `CartPoleEnv`를 상속하여 확장한 커스텀 환경입�
 
 ---
 
-### `QLearningAgent`
-
-테이블 기반 **Q-Learning** 알고리즘을 사용하는 에이전트입니다.  
-연속적인 상태 공간을 이산화(discretize)하여 Q-table에 저장합니다.
-
-**이산화 (Discretization)**  
-4차원 연속 상태를 `[6, 6, 12, 12]` 구간의 격자로 변환합니다.  
-→ Q-table 크기: `6 × 6 × 12 × 12 × 2`
-
-**Q-Learning 업데이트 규칙**
-
-$$Q(s, a) \leftarrow Q(s, a) + \alpha \bigl[r + \gamma \max_{a'} Q(s', a') - Q(s, a)\bigr]$$
-
----
-
 ### `DQNAgent`
 
 신경망을 이용한 **Deep Q-Network (DQN)** 에이전트입니다.
@@ -82,22 +82,23 @@ $$Q(s, a) \leftarrow Q(s, a) + \alpha \bigl[r + \gamma \max_{a'} Q(s', a') - Q(s
 
 | 클래스 | 역할 |
 |--------|------|
-| `QNetwork` | 상태(4차원) → 행동별 Q값 출력하는 2층 MLP |
+| `QNetwork` | 상태(기본 5차원) → 행동별 Q값 출력하는 MLP |
 | `ReplayBuffer` | `(s, a, r, s', done)` 경험 저장 및 무작위 샘플링 |
-| `DQNAgent` | 온라인 네트워크 + 타깃 네트워크로 학습 수행 |
+| `DQNAgent` | 온라인 네트워크 + 타깃 네트워크로 학습 및 모델 저장/로드 수행 |
 
 **네트워크 구조**
 
 ```
-Linear(4→128) → ReLU → Linear(128→128) → ReLU → Linear(128→2)
+Linear(5→128) → ReLU → Linear(128→128) → ReLU → Linear(128→2)
 ```
 
 **학습 흐름**
-1. 경험을 `ReplayBuffer`에 저장
-2. 버퍼가 `min_buffer_size` 이상 쌓이면 미니배치 샘플링
-3. 타깃 네트워크로 TD 타깃 계산: `r + γ * max_a' Q_target(s', a')`
-4. Smooth L1 Loss (Huber Loss)로 온라인 네트워크 역전파
-5. `target_update_freq` 스텝마다 타깃 네트워크 동기화
+1. 경험을 `ReplayBuffer`(최대 `50,000`)에 저장
+2. 버퍼가 `min_buffer_size`(`1,000`) 이상 쌓이면 미니배치(`batch_size=64`) 샘플링
+3. 타깃 네트워크로 TD 타깃 계산: `r + γ * max_a' Q_target(s', a') * (1 - done)`
+4. Smooth L1 Loss (Huber Loss) 및 Gradient Clipping(`10.0`)으로 온라인 네트워크 역전파 (`Adam`, `lr=1e-3`)
+5. `target_update_freq`(`500`) 스텝마다 타깃 네트워크 동기화
+6. `decay_epsilon()`으로 ε-greedy 탐험 비율 감소 (`1.0 → 0.01`, `decay=0.99`), `save()`/`load()`로 가중치 저장·불러오기 지원
 
 ---
 
@@ -110,7 +111,7 @@ Linear(4→128) → ReLU → Linear(128→128) → ReLU → Linear(128→2)
 ```python
 class BaseRunner(ABC):
     def run(self, episode: int) -> int: ...        # 에피소드 1회 실행 (추상)
-    def run_episodes(self, episodes: int): ...     # 여러 에피소드 반복 실행
+    def run_episodes(self, episodes: int = 1000): ...  # 여러 에피소드 반복 실행
 ```
 
 `episode_end_hook(episode, total_reward)` 콜백을 등록하면  
@@ -126,6 +127,7 @@ Gymnasium의 `TimeLimit` 래퍼를 적용하여 에피소드당 최대 스텝 �
 - **`max_episode_steps`** (기본 `500`): 에피소드 최대 스텝 수
 - **`step_hook`**: 매 스텝 종료 후 호출되는 콜백 (프레임 캡처 등에 활용)
 - `learnable=False` 로 설정하면 `agent.learn()` 을 호출하지 않아 평가 전용으로 사용 가능
+- `render_mode == "human"` 인 경우 스텝마다 `0.02s` 대기
 
 ---
 
@@ -168,13 +170,12 @@ Episode:  100 | Average Reward: 112.08 |
 
 ```
 BaseAgent (ABC)
-├── QLearningAgent       ← Q-Table + ε-greedy
 └── DQNAgent             ← QNetwork + ReplayBuffer + Target Network
 
 BaseRunner (ABC)
 └── StepLimitRunner      ← TimeLimit 래퍼 적용
     └── LearningRunner   ← 보상 기록 & 콘솔 출력
-        └── RecordRunner ← 에피소드 영상 저장 (imageio)
+        └── RecordRunner ← 에피소드 영상 저장 (imageio, 30 fps)
 ```
 
 ---
@@ -184,7 +185,7 @@ BaseRunner (ABC)
 | 패키지 | 용도 |
 |--------|------|
 | `gymnasium[classic-control]` | CartPole 환경 |
-| `numpy` | 배열 연산, Q-테이블 |
+| `numpy` | 상태/배치 배열 연산 |
 | `torch` | DQN 신경망 학습 |
 | `imageio` / `imageio-ffmpeg` | 에피소드 영상 저장 |
 
