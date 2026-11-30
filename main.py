@@ -2,6 +2,8 @@
 from cart_pole_env import CartPoleEnv
 from agent.dqn_agent import DQNAgent
 from runner.record_runner import RecordRunner
+from pole_pusher.random_pole_pusher import RandomPolePusher
+from pole_pusher.random_event_pole_pusher import RandomEventPolePusher
 
 episode_cnt = 0
 def reset_hook(agent:DQNAgent) -> None:
@@ -15,13 +17,20 @@ def text_render(env: CartPoleEnv):
         f'''
         episode: {episode_cnt}\n
         rewards: {env.reward_cnt}\n
-        food: {env.feed_cnt}\n
+        foods: {env.feed_cnt}\n
+        pushs: {env.push_cnt}\n
         ''', 
         True, 
         (0, 0, 0))
 
 def main():
-    env = CartPoleEnv(render_mode='rgb_array', survive_reward=1.0, food_reward=5.0)
+    env = CartPoleEnv(
+        render_mode='rgb_array', 
+        survive_reward=1.0, 
+        food_reward=5.0, 
+        pusher=RandomEventPolePusher(acount=3, power=(1.5, 2.5))
+    )
+
     agent = DQNAgent(env.action_space)
     runner = RecordRunner(env, agent, max_episode_steps=500)
 

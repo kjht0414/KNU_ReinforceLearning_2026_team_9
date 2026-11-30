@@ -5,6 +5,9 @@ from gymnasium.envs.classic_control import utils
 import numpy as np
 import math
 
+from pole_pusher.base_pole_pusher import BasePolePusher
+from effector import Effector, PushEffect
+
 from gymnasium.envs.classic_control.cartpole import (
     CartPoleEnv as BaseCartPoleEnv
 )
@@ -27,6 +30,7 @@ class CartPoleEnv(BaseCartPoleEnv):
         food_reward:float = 10.0,
         reset_hook:Callable[['CartPoleEnv'], None]|None = None,
         text_render:Callable[['CartPoleEnv'], 'pygame.Surface']|None = None,
+        pusher:BasePolePusher|None = None
         ):
         super().__init__(render_mode=render_mode)
 
@@ -63,6 +67,10 @@ class CartPoleEnv(BaseCartPoleEnv):
         self.wind_force = 0.0
 
         self.reset_hook = reset_hook
+        self.pusher = pusher
+        self.push_cnt = 0
+
+        self.effector = Effector(self.screen_width, self.screen_height)
 
     def reset_food(self) -> int:
         # 먹이와의 변위
@@ -99,6 +107,11 @@ class CartPoleEnv(BaseCartPoleEnv):
 
         if self.reset_hook is not None:
             self.reset_hook(self)
+
+        if self.pusher is not None:
+            self.pusher.reset()
+            self.push_cnt = 0
+        self.effector.effects.clear()
         
         return np.array(self.state, dtype=np.float32), {}
 
@@ -120,6 +133,30 @@ class CartPoleEnv(BaseCartPoleEnv):
 
         # =================================
         # 막대의 각 가속도 계산
+
+        # 막대 치는 판정
+        if self.pusher is not None and self.pusher.step():
+            self.push_cnt += 1
+            push = self.pusher.push()
+            theta_dot += push
+            if self.render_mode is not None:
+                axle_x = x * self.scale + self.screen_width / 2.0
+                axle_y = self.screen_height - (100 + 30.0 / 4.0)
+                pole_len = self.scale * (2 * self.length) + 4
+                rad1 = math.pi / 2 - theta
+                rad2 = rad1 - max(push * 0.5, 0.25)
+                self.effector.append(PushEffect(
+                    axle_x,
+                    axle_y,
+                    pole_len,
+                    rad1,
+                    rad2,
+                    (0, 0, 255),
+                    r_grow=0.2,
+                    life=20,
+                ))
+
+
         temp = (
             force + self.polemass_length
             * theta_dot ** 2 * sintheta
@@ -290,6 +327,7 @@ class CartPoleEnv(BaseCartPoleEnv):
         # ===========================
         self.surf = pygame.transform.flip(self.surf, False, True)
         self.screen.blit(self.surf, (0, 0))
+        self.effector.render(self.screen)
         # ===========================
         # 텍스트 렌더링
         if self.text_render is not None:
