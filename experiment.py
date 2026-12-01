@@ -16,6 +16,7 @@ from pole_pusher.random_event_pole_pusher import RandomEventPolePusher
 from agent.dqn_agent import DQNAgent
 from runner.learning_runner import LearningRunner
 from runner.record_runner import RecordRunner
+from runner.eval_runner import EvalRunner
 
 
 PUSHER_REGISTRY: dict[str, type[BasePolePusher]] = {
@@ -38,7 +39,7 @@ def build_pusher(cfg: PusherConfig | None) -> BasePolePusher | None:
 
 def build_env(cfg: ExperimentConfig) -> CartPoleEnv:
     """설정에 따라 CartPoleEnv 를 생성한다."""
-    render_mode = "rgb_array" if cfg.runner.type == "record" else None
+    render_mode = "rgb_array"
     env = CartPoleEnv(
         render_mode=render_mode,
         survive_reward=cfg.environment.survive_reward,
@@ -94,10 +95,20 @@ def build_runner(cfg: ExperimentConfig, env: CartPoleEnv, agent: DQNAgent):
             max_episode_steps=cfg.runner.max_episode_steps,
         )
 
+    if runner_type == "eval":
+        return EvalRunner(
+            env,
+            agent,
+            max_episode_steps=cfg.runner.max_episode_steps,
+            video_dir=cfg.runner.video_dir,
+            record_interval=cfg.runner.record_interval,
+        )
+
+
     raise ValueError(f"지원하지 않는 실행기 타입: {runner_type}")
 
 
-def save_plot(cfg: ExperimentConfig, rewards: list[float]) -> None:
+def save_plot(cfg: ExperimentConfig, rewards: list[float], title:str|None=None) -> None:
     """보상 추이 그래프를 이미지로 저장하거나 화면에 띄운다."""
     if not cfg.plot.save_path and not cfg.plot.show:
         return
@@ -128,7 +139,10 @@ def save_plot(cfg: ExperimentConfig, rewards: list[float]) -> None:
 
     ax.set_xlabel("Episode")
     ax.set_ylabel("Reward")
-    ax.set_title("Training Reward")
+    if title is None:
+        ax.set_title("Training Reward")
+    else:
+        ax.set_title(title)
     ax.legend()
     ax.grid(True, alpha=0.3)
 

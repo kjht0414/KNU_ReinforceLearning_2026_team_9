@@ -56,8 +56,10 @@ class CartPoleEnv(BaseCartPoleEnv):
         self.food_size = 0.05
         self.food_edge = 0.2
 
-        self.feed_cnt = 0
+        self.step_cnt = 0
         self.reward_cnt = 0
+        self.feed_cnt = 0
+        self.feed_records = []
 
         self.world_width = self.x_threshold * 2
         self.scale = self.screen_width / self.world_width
@@ -69,6 +71,7 @@ class CartPoleEnv(BaseCartPoleEnv):
         self.reset_hook = reset_hook
         self.pusher = pusher
         self.push_cnt = 0
+        self.push_records = []
 
         self.effector = Effector(self.screen_width, self.screen_height)
 
@@ -97,7 +100,9 @@ class CartPoleEnv(BaseCartPoleEnv):
         self.state = self.np_random.uniform(low=low, high=high, size=(5,))
 
         self.state[4] = self.reset_food()
+        self.step_cnt = 0
         self.feed_cnt = 0
+        self.feed_records = []
         self.reward_cnt = 0
 
         self.steps_beyond_terminated = None
@@ -111,6 +116,7 @@ class CartPoleEnv(BaseCartPoleEnv):
         if self.pusher is not None:
             self.pusher.reset()
             self.push_cnt = 0
+            self.push_records = []
         self.effector.effects.clear()
         
         return np.array(self.state, dtype=np.float32), {}
@@ -118,6 +124,7 @@ class CartPoleEnv(BaseCartPoleEnv):
     def step(self, action):
         assert self.action_space.contains(action)
 
+        self.step_cnt += 1
         x, x_dot, theta, theta_dot, food_dist = self.state
 
         # 행동에 바람의 외력을 가산
@@ -136,9 +143,12 @@ class CartPoleEnv(BaseCartPoleEnv):
 
         # 막대 치는 판정
         if self.pusher is not None and self.pusher.step():
-            self.push_cnt += 1
             push = self.pusher.push()
             theta_dot += push
+
+            self.push_cnt += 1
+            self.push_records.append((self.step_cnt, push))
+
             if self.render_mode is not None:
                 axle_x = x * self.scale + self.screen_width / 2.0
                 axle_y = self.screen_height - (100 + 30.0 / 4.0)
@@ -200,6 +210,7 @@ class CartPoleEnv(BaseCartPoleEnv):
             # 충돌
             collision = True
             self.feed_cnt += 1
+            self.feed_records.append((self.step_cnt, self.food_pos))
             food_dist = self.reset_food()
         # =================================
         # 상태 전이

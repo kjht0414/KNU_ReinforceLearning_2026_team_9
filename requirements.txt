@@ -5,3 +5,4 @@ imageio-ffmpeg
 torch
 pyyaml
 matplotlib
+tqdm

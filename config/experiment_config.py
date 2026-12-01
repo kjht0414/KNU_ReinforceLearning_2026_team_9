@@ -133,6 +133,8 @@ class ExperimentConfig:
                 exp_config.runner.video_dir = clean_join(exp_config.main_path, exp_config.runner.video_dir)
             if exp_config.model.save_path is not None and not os.path.isabs(exp_config.model.save_path):
                 exp_config.model.save_path = clean_join(exp_config.main_path, exp_config.model.save_path)
+            if exp_config.model.load_path is not None and not os.path.isabs(exp_config.model.load_path):
+                exp_config.model.load_path = clean_join(exp_config.main_path, exp_config.model.load_path)
             if exp_config.plot.save_path is not None and not os.path.isabs(exp_config.plot.save_path):
                 exp_config.plot.save_path = clean_join(exp_config.main_path, exp_config.plot.save_path)
 

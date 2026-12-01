@@ -7,3 +7,7 @@ from .experiment_config import (
     ModelConfig,
     PlotConfig,
 )
+
+from .evaluate_config import (
+    EvaluateConfig
+)
