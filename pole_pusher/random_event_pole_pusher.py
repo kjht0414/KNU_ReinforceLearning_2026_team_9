@@ -7,7 +7,7 @@ class RandomEventPolePusher(BasePolePusher):
         self.acount = acount
         self.max_steps = max_steps
         self.offset = offset
-        super().__init__()
+        self.reset()
 
         self.power = power
 

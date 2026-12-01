@@ -13,9 +13,10 @@ environment:
   wind_force: 0.0            # 수평 외풍 (양수: 오른쪽)
   pusher:
     type: random_event
-    acount: 20
-    max_steps: 500
-    power: [1.0, 2.0]
+    params:
+      acount: 20
+      max_steps: 500
+      power: [1.0, 2.0]
 
 # ── 에이전트 (DQN) ────────────────────
 agent:
@@ -32,7 +33,7 @@ agent:
 # ── 실행기 ─────────────────────────────
 runner:
   type: record               # "learning" | "record"
-  max_episode_steps: 1000     # 에피소드 최대 스텝 수
+  max_episode_steps: 500     # 에피소드 최대 스텝 수
   video_dir: ./videos        # 영상 저장 경로 (상대|절대)
   record_interval: 100       # 주기적 영상 저장 간격 (에피소드)
 

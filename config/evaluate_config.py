@@ -12,7 +12,7 @@ from .experiment_config import _from_dict, EnvConfig, RunnerConfig, PlotConfig, 
 class EvaluateConfig:
     environment: EnvConfig = field(default_factory=EnvConfig)
     runner: RunnerConfig = field(default_factory=RunnerConfig)
-    models: List[str] = field(default_factory=list)
+    models: str = None
     plot: PlotConfig = field(default_factory=PlotConfig)
     episodes: int = 1000
 
@@ -30,7 +30,7 @@ class EvaluateConfig:
         )
         env_cfg.pusher = _from_dict(PusherConfig, raw_env.get("pusher"))
 
-        model_paths = raw.get("load_paths") or []
+        model_paths = raw.get("load_path") or None
 
         eval_config = cls(
             environment=env_cfg,
@@ -51,9 +51,7 @@ class EvaluateConfig:
             f"  runner.type    : {self.runner.type}",
             f"  plot.save      : {self.plot.save_path or '(none)'}",
             f"  plot.show      : {self.plot.show}",
-            f"  model_path_list",
-        ] + [f"   - {self.models[i]}" for i in range(len(self.models))] \
-          + ["=========================",]
-        
+            f"  model_path     : {self.models}",
+            "=========================",]
         
         return "\n".join(lines)

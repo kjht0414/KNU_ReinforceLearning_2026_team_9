@@ -1,0 +1,36 @@
+# ═══════════════════════════════════════
+#  평가 설정 파일 (예시)
+#  사용법: python evaluator.py config.yml
+# ═══════════════════════════════════════
+
+# ── 환경 ───────────────────────────────
+environment:
+  survive_reward: 1.0        # 매 스텝 생존 보상
+  food_reward: 5.0           # 먹이 충돌 추가 보상
+  food_size: 0.05            # 먹이 반지름 (월드 좌표)
+  food_edge: 0.2             # 먹이 생성 시 트랙 가장자리 여백
+  gravity: 9.8               # 중력 가속도
+  wind_force: 0.0            # 수평 외풍 (양수: 오른쪽)
+  pusher:
+    type: random_event
+    acount: 5
+    max_steps: 500
+    power: [1.0, 2.0]
+
+# ── 실행기 ─────────────────────────────
+runner:
+  type: "eval"               # "eval"
+  max_episode_steps: 500     # 에피소드 최대 스텝 수
+  video_dir: ./plots/no_push/reward_A/videos        # 영상 저장 경로 (상대|절대)
+  record_interval: 100       # 주기적 영상 저장 간격 (에피소드)
+
+# ── 에피소드 수 ────────────────────────
+episodes: 500
+
+# ── 모델 불러오기 ────────────────
+load_path: ./models/no_push_reward_A.pth
+
+# ── 플롯 ──────────────────────────────
+plot:
+  save_path: ./plots/no_push/reward_A/plot.png   # 그래프 이미지 저장 경로 포멧 (null: 저장 안함)
+  show: false                     # true 면 화면에 그래프 출력

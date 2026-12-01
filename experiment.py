@@ -33,7 +33,7 @@ def build_pusher(cfg: PusherConfig | None) -> BasePolePusher | None:
     pusher_cls = PUSHER_REGISTRY.get(cfg.type)
     if pusher_cls is None:
         raise ValueError(f"지원하지 않는 pusher 타입: {cfg.type}")
-
+    
     return pusher_cls(**cfg.params)
 
 

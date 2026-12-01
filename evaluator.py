@@ -428,41 +428,27 @@ def main():
         env.text_render = text_render
 
     # ===== 실행 =====
+    model_name = os.path.basename(cfg.models)
+    agent.load(cfg.models)
+
+    tqdm.write(f"실험 시작: {cfg.episodes} 에피소드, 실행기={cfg.runner.type}")
     with tqdm(
-        total=len(cfg.models),
-        desc="모델 평가",
-        position=0,
-        unit="model"
+        total=cfg.episodes,
+        desc="에피소드 평가",
+        unit="episode",
+        leave=False,
         ) as q_bar:
-        for model_path in cfg.models:
-            model_name = os.path.basename(model_path)
-            q_bar.set_postfix(model=model_name)
-
-            q_bar.write(f"모델 가중치 불러오기 {model_path}")
-            agent.load(model_path)
-
-            q_bar.write(f"실험 시작: {cfg.episodes} 에피소드, 실행기={cfg.runner.type}")
-            with tqdm(
-                total=cfg.episodes,
-                desc="에피소드 평가",
-                unit="episode",
-                leave=False,
-                ) as p_bar:
-                for i in range(cfg.episodes):
-                    total_reward = runner.run(i)
-                    runner.episode_end(i, total_reward)
-                    
-                    p_bar.set_postfix(
-                        reward=f"{total_reward:.1f}"
-                    )
-                    p_bar.update()
-
-            q_bar.write("실험 완료")
+        for i in range(cfg.episodes):
+            total_reward = runner.run(i)
+            runner.episode_end(i, total_reward)
+            
+            q_bar.set_postfix(
+                reward=f"{total_reward:.1f}"
+            )
             q_bar.update()
-
-            # ===== 플롯 =====
-            save_plot(cfg, runner, model_path)
-            runner.reset_records()
+    # ===== 플롯 =====
+    save_plot(cfg, runner, cfg.models)
+    runner.reset_records()
 
 if __name__ == '__main__':
     main()

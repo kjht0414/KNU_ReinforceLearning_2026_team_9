@@ -227,3 +227,6 @@ __marimo__/
 # Custom
 videos/
 exp_result/
+*.zip
+plots/
+models/
