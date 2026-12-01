@@ -12,8 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
-
 import yaml
+import os
 
 
 # ───────────────────────── helpers ─────────────────────────
@@ -101,6 +101,7 @@ class ExperimentConfig:
     model: ModelConfig = field(default_factory=ModelConfig)
     plot: PlotConfig = field(default_factory=PlotConfig)
     episodes: int = 1000
+    main_path: str = None
 
     # ── 팩토리 ──
 
@@ -116,14 +117,26 @@ class ExperimentConfig:
         )
         env_cfg.pusher = _from_dict(PusherConfig, raw_env.get("pusher"))
 
-        return cls(
+        exp_config = cls(
             environment=env_cfg,
             agent=_from_dict(AgentConfig, raw.get("agent")),
             runner=_from_dict(RunnerConfig, raw.get("runner")),
             model=_from_dict(ModelConfig, raw.get("model")),
             plot=_from_dict(PlotConfig, raw.get("plot")),
             episodes=raw.get("episodes", 1000),
+            main_path=raw.get("main_path")
         )
+
+        clean_join = lambda *paths: os.path.normpath(os.path.join(*paths))
+        if exp_config.main_path is not None:
+            if exp_config.runner.type == 'record' and not os.path.isabs(exp_config.runner.video_dir):
+                exp_config.runner.video_dir = clean_join(exp_config.main_path, exp_config.runner.video_dir)
+            if exp_config.model.save_path is not None and not os.path.isabs(exp_config.model.save_path):
+                exp_config.model.save_path = clean_join(exp_config.main_path, exp_config.model.save_path)
+            if exp_config.plot.save_path is not None and not os.path.isabs(exp_config.plot.save_path):
+                exp_config.plot.save_path = clean_join(exp_config.main_path, exp_config.plot.save_path)
+
+        return exp_config
 
     def summary(self) -> str:
         """사람이 읽기 좋은 설정 요약 문자열."""
