@@ -1,0 +1,53 @@
+# ═══════════════════════════════════════
+#  실험 설정 파일
+#  사용법: python experiment.py config.yml
+# ═══════════════════════════════════════
+
+# ── 환경 ───────────────────────────────
+environment:
+  survive_reward: 1.0        # 매 스텝 생존 보상
+  food_reward: 5.0           # 먹이 충돌 추가 보상
+  food_size: 0.05            # 먹이 반지름 (월드 좌표)
+  food_edge: 0.2             # 먹이 생성 시 트랙 가장자리 여백
+  gravity: 9.8               # 중력 가속도
+  wind_force: 0.0            # 수평 외풍 (양수: 오른쪽)
+  pusher:
+    type: random_event
+    params:
+      acount: 5
+      max_steps: 500
+      power: [1.0, 2.0]
+
+# ── 에이전트 (DQN) ────────────────────
+agent:
+  learning_rate: 0.001       # Adam 학습률
+  discount_factor: 0.99      # 할인률 γ
+  epsilon: 1.0               # 초기 ε (탐험 비율)
+  epsilon_decay: 0.99        # 에피소드마다 ε 감소 계수
+  epsilon_min: 0.01          # 최소 ε
+  buffer_size: 50000         # ReplayBuffer 최대 크기
+  batch_size: 64             # 미니배치 크기
+  min_buffer_size: 1000      # 학습 시작 최소 버퍼 크기
+  target_update_freq: 500    # 타깃 네트워크 동기화 주기 (스텝)
+
+# ── 실행기 ─────────────────────────────
+runner:
+  type: record               # "learning" | "record"
+  max_episode_steps: 500     # 에피소드 최대 스텝 수
+  video_dir: ./videos        # 영상 저장 경로 (상대|절대)
+  record_interval: 100       # 주기적 영상 저장 간격 (에피소드)
+
+# ── 에피소드 수 ────────────────────────
+episodes: 1000
+# ── 메인 Path ────────────────────────
+main_path: ./exp_result/exp_push/normal
+
+# ── 모델 저장/불러오기 ────────────────
+model:
+  save_path: ./best.pth    # 최고 보상 모델 저장 경로 (null: 저장 안함)
+  load_path: null                 # 불러올 모델 경로 (null: 처음부터 학습)
+
+# ── 플롯 ──────────────────────────────
+plot:
+  save_path: ./reward.png   # 보상 그래프 이미지 저장 경로 (null: 저장 안함)
+  show: false                     # true 면 화면에 그래프 출력

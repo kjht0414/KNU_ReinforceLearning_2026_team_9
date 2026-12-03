@@ -224,3 +224,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# Custom
+videos/
+exp_result/
+*.zip
+plots/
+models/
