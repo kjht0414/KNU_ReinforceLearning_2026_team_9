@@ -13,7 +13,7 @@ environment:
   wind_force: 0.0            # 수평 외풍 (양수: 오른쪽)
   pusher:
     type: random_event
-    acount: 5
+    acount: 1
     max_steps: 500
     power: [1.0, 2.0]
 
